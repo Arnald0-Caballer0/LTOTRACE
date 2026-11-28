@@ -19,9 +19,15 @@
                 <h4 class="fw-bold m-0"><i class="bi bi-hdd-stack"></i> Cintas</h4>
                 <span class="badge bg-primary" style="font-size:.9rem;">Total: <span id="totalCintas">0</span></span>
             </div>
-            <button class="btn btn-primary fw-bold" id="btnCrearCintas" th:if="${puedeCrear}">
-                <i class="bi bi-plus-lg"></i> Crear cintas
-            </button>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-primary fw-bold" id="btnSincronizarUsos" th:if="${esAdmin}"
+                        title="Actualiza el contador de usos con las cargas que registra la TS4300">
+                    <i class="bi bi-arrow-repeat"></i> Sincronizar usos
+                </button>
+                <button class="btn btn-primary fw-bold" id="btnCrearCintas" th:if="${puedeCrear}">
+                    <i class="bi bi-plus-lg"></i> Crear cintas
+                </button>
+            </div>
         </div>
 
         <div class="d-flex flex-wrap gap-2 mb-3">
@@ -228,6 +234,26 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        // Sincronizar el contador de usos con la TS4300 (solo administradores)
+        const btnSync = document.getElementById('btnSincronizarUsos');
+        if (btnSync) {
+            btnSync.addEventListener('click', function () {
+                btnSync.disabled = true;
+                fetch('/api/sincronizar-contador', { method: 'POST' })
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.status === 'success') {
+                            LTO.toast(d.mensaje, 'success', { titulo: 'Contador de usos' });
+                            if (d.actualizadas > 0) setTimeout(() => window.location.reload(), 1800);
+                        } else {
+                            LTO.toast(d.mensaje, 'error', { titulo: 'Contador de usos' });
+                        }
+                    })
+                    .catch(() => LTO.toast('No se pudo sincronizar el contador de usos.', 'error'))
+                    .finally(() => { btnSync.disabled = false; });
+            });
+        }
+
         const tbody = document.getElementById('tbodyCintas');
         const rows = Array.from(tbody.querySelectorAll('tr'));
         document.getElementById('totalCintas').textContent = rows.length;

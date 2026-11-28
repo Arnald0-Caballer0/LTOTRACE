@@ -777,4 +777,48 @@ public class CintaDAO {
         }
         return 0;
     }
+
+    // ==========================================================
+    // SINCRONIZACIÓN DEL CONTADOR DE USOS CON LA LIBRERÍA
+    // ==========================================================
+
+    /** Contador de usos actual de cada cinta registrada: barcode (en mayúsculas) -> contador. */
+    public java.util.Map<String, Integer> obtenerContadores() {
+        java.util.Map<String, Integer> contadores = new java.util.HashMap<>();
+        String sql = "SELECT barcode, COALESCE(contador_usos, 0) AS contador FROM cintas";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) {
+                contadores.put(rs.getString("barcode").trim().toUpperCase(), rs.getInt("contador"));
+            }
+        } catch (SQLException | RuntimeException e) {  // RuntimeException: sin conexión disponible
+            System.err.println("Error en obtenerContadores: " + e.getMessage());
+            return null;
+        }
+        return contadores;
+    }
+
+    /**
+     * Lleva el contador de usos al valor informado por la librería, solo si es mayor que el
+     * registrado: el contador nunca disminuye y un mismo montaje no se cuenta dos veces.
+     * La condición se evalúa en la propia sentencia, por lo que un montaje simultáneo
+     * desde LTOTRACE no se pierde. Devuelve true si se actualizó la cinta.
+     */
+    public boolean actualizarContadorSiEsMayor(String barcode, int cargasLibreria) {
+        String sql = "UPDATE cintas SET contador_usos = ?, " +
+                "fecha_primer_uso = COALESCE(fecha_primer_uso, CURRENT_TIMESTAMP), " +
+                "ultima_modificacion = CURRENT_TIMESTAMP " +
+                "WHERE UPPER(TRIM(barcode)) = ? AND COALESCE(contador_usos, 0) < ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, cargasLibreria);
+            pstmt.setString(2, barcode.trim().toUpperCase());
+            pstmt.setInt(3, cargasLibreria);
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException | RuntimeException e) {  // RuntimeException: sin conexión disponible
+            System.err.println("Error en actualizarContadorSiEsMayor: " + e.getMessage());
+            return false;
+        }
+    }
 }

@@ -315,4 +315,46 @@ public class LibraryService {
         return fisico;
     }
 
+    /**
+     * Devuelve la cantidad de cargas de cada cartucho que informa la librería (campo NoLoads):
+     * barcode -> número de veces que el medio se cargó en un drive.
+     * Usa la lista de medios de la partición configurada (GET /rest/partition/mediainfo).
+     * Devuelve null si la librería no responde; los cartuchos sin NoLoads o con un valor
+     * no numérico se omiten.
+     */
+    public java.util.Map<String, Integer> obtenerCargasPorCartucho() {
+        String token = obtenerToken();          // también carga ip/user/pass desde la config
+        if (token == null) return null;
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Authorization", token);
+        HttpEntity<String> entity = new HttpEntity<>(headers);
+        try {
+            String url = "https://" + ip + ":3031/rest/partition/mediainfo?partitionNum=" + cfg.get("ts4300.particion");
+            ResponseEntity<String> resp = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            return leerCargas(new ObjectMapper().readTree(resp.getBody()));
+        } catch (Exception e) {
+            System.err.println("Error leyendo la cantidad de cargas de la TS4300: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** Interpreta la respuesta de mediainfo (NoLoads puede venir como texto o como número). */
+    static java.util.Map<String, Integer> leerCargas(JsonNode medios) {
+        java.util.Map<String, Integer> cargas = new java.util.HashMap<>();
+        if (medios == null || !medios.isArray()) return cargas;
+        for (JsonNode m : medios) {
+            String bc = m.path("Barcode").asText("").trim().toUpperCase();
+            JsonNode nl = m.get("NoLoads");
+            if (bc.isEmpty() || nl == null || nl.isNull()) continue;
+            try {
+                int valor = Integer.parseInt(nl.asText().trim());
+                if (valor >= 0) cargas.put(bc, valor);
+            } catch (NumberFormatException ignorado) {
+                // valor no numérico: se omite y se conserva el contador actual
+            }
+        }
+        return cargas;
+    }
+
 }

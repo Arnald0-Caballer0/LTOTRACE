@@ -29,6 +29,9 @@ public class CintaController {
     @Autowired
     private ConfiguracionService cfg;
 
+    @Autowired
+    private SincronizacionContadorService sincronizacionContador;
+
 
     @GetMapping("/")
     public String index(@RequestParam(name = "clienteId", required = false) Integer clienteId,
@@ -133,6 +136,29 @@ public class CintaController {
         cintaDAO.reiniciarCinta(barcode);
         r.put("status", "success");
         r.put("mensaje", "El Volume ID de la cinta " + barcode + " volvió al estado PENDIENTE.");
+        return r;
+    }
+
+    /** Sincroniza el contador de usos con las cargas que informa la TS4300 (solo administradores). */
+    @PostMapping("/api/sincronizar-contador")
+    @ResponseBody
+    public Map<String, Object> sincronizarContador(HttpSession session) {
+        Map<String, Object> r = new HashMap<>();
+        Usuario u = (Usuario) session.getAttribute(LoginController.SESSION_USER);
+        if (u == null || !u.isAdmin()) {
+            return error(r, "Solo un administrador puede sincronizar el contador de usos.");
+        }
+        SincronizacionContadorService.Resultado res = sincronizacionContador.sincronizar(u.getUsername());
+        if (!res.libreriaDisponible()) {
+            return error(r, "No se pudo consultar la librería TS4300. Los contadores no se modificaron.");
+        }
+        r.put("status", "success");
+        r.put("consultadas", res.consultadas());
+        r.put("actualizadas", res.actualizadas());
+        r.put("cambios", res.cambios());
+        r.put("mensaje", res.actualizadas() == 0
+                ? "Contadores al día: la librería informó " + res.consultadas() + " cartuchos y ninguno tenía usos pendientes."
+                : "Se actualizó el contador de " + res.actualizadas() + " cinta(s) según la TS4300.");
         return r;
     }
 
@@ -272,6 +298,8 @@ public class CintaController {
         model.addAttribute("cintas", cintaDAO.listarTodasCompleto(permitidos));
         model.addAttribute("clientes", permisoService.filtrarClientes(clienteDAO.findAll(), permitidos));
         model.addAttribute("puedeCrear", permisoService.puedeCrear(session));
+        Usuario actual = (Usuario) session.getAttribute(LoginController.SESSION_USER);
+        model.addAttribute("esAdmin", actual != null && actual.isAdmin());
         return "cintas";
     }
 
